@@ -1,4 +1,4 @@
-import { report, getType } from '@punyts/core';
+import { report, isReported, getType } from '@punyts/core';
 import { applyToState, applyToStateIf, replaceState } from './ApplyState.js';
 import { createEventManager, EventManager, EventListenerFn } from './EventManager.js';
 import { createPathIndex } from './PathIndex.js';
@@ -64,18 +64,6 @@ interface StateRef {
 }
 
 const structuredCloneFn = (globalThis as { structuredClone?: <T>(value: T) => T }).structuredClone;
-
-const getDebugStack = () => {
-    const stack = new Error().stack;
-    if (!stack) {
-        return "stack-unavailable";
-    }
-    return stack
-        .split("\n")
-        .slice(2, 7)
-        .map((line) => line.trim())
-        .join(" | ");
-};
 
 const cloneValue = <T>(value: T, seen: WeakMap<object, any> = new WeakMap()): T => {
     if (value === undefined || value === null) {
@@ -192,6 +180,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             initialState
         ) : {} as R;
     const eventManager: EventManager = createEventManager();
+    if (isReported("state.store")) {
+        report("state.store", "Created store");
+    }
     //alias path -> target path, both "$."-prefixed. Links are runtime structure of the store, never part of the state data;
     //the target is kept as given and resolved on every access, so an alias whose target is itself an alias follows it
     const links: Map<string, string> = new Map();
@@ -401,6 +392,22 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                 return false;
             }
         }
+    }
+
+    /** Reports a write refused because its path is protected, and returns false for the write */
+    const refuseProtected = (path: string, action: string): false => {
+        if (isReported("state.protect")) {
+            report("state.protect", "Refused %s of %s: protected", [action, path]);
+        }
+        return false;
+    }
+
+    /** Reports a link refused, with the reason, and returns false for the link */
+    const refuseLink = (from: string, to: string, reason: string): false => {
+        if (isReported("state.link")) {
+            report("state.link", "Refused link of %s to %s: %s", [from, to, reason]);
+        }
+        return false;
     }
 
     /**
@@ -626,7 +633,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
 
         //a protected path refuses writes, at the path given and at the target an alias leads to
         if (isProtected(fullPath)) {
-            return false;
+            return refuseProtected(fullPath, "write");
         }
 
         //a write at or below an alias lands on the target, and events are emitted for the target path
@@ -636,7 +643,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                 fullPath = resolvedPath;
                 ({ basePath, propName } = getParentAndPropName(resolvedPath));
                 if (isProtected(fullPath)) {
-                    return false;
+                    return refuseProtected(fullPath, "write");
                 }
             }
         }
@@ -681,22 +688,16 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             return true;
         }
 
-        ///LOGGING
-        report("state-set-extended", "Set %s to %s", [fullPath, value]);
-        ///END LOGGING
-
         //get a copy of the current value to use as the oldValue when emitting the event
         const oldValue = cloneValue(currentValue);
         const hasProp = propName
             ? base.hasOwnProperty(propName)
             : true;
 
-        ///LOGGING
-        if (!overwrite && !remove) {
-            const prop = propName ?? "<root>";
-            report("state-set", "setStateByPath applyIf %s.%s hasProp %s", [basePath, prop, String(hasProp)]);
+        //the kind of the new value is reported, never the value
+        if (isReported("state.set.change")) {
+            report("state.set.change", "Changed %s from %s to %s", [fullPath, hasProp ? currentValueType : "missing", rawValueType]);
         }
-        ///END LOGGING
 
         //setting an array index replaces the element reference, as on a plain array; merging would overwrite
         //the element in place, which corrupts arrays when Array methods (sort, reverse, shift, unshift) move elements
@@ -792,7 +793,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             : basePath;
 
         if (isProtected(fullPath)) {
-            return false;
+            return refuseProtected(fullPath, "delete");
         }
 
         //deleting at or below an alias deletes on the target
@@ -802,7 +803,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                 fullPath = resolvedPath;
                 ({ basePath, propName } = getParentAndPropName(resolvedPath));
                 if (isProtected(fullPath)) {
-                    return false;
+                    return refuseProtected(fullPath, "delete");
                 }
             }
         }
@@ -1008,9 +1009,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                     return false;
                 }
 
-                ///LOGGING
-                report("state-set", "Set by proxy %s", [`${basePath}.${propName}`]);
-                ///END LOGGING
+                if (isReported("state.set")) {
+                    report("state.set", "Set %s by proxy", [`${basePath}.${propName}`]);
+                }
 
                 setStateByPath(basePath, propName, value, true, true);
 
@@ -1022,9 +1023,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                     return false;
                 }
 
-                ///LOGGING
-                report("state-set", "Delete by proxy %s", [`${basePath}.${propName}`]);
-                ///END LOGGING
+                if (isReported("state.set")) {
+                    report("state.set", "Deleted %s by proxy", [`${basePath}.${propName}`]);
+                }
 
                 //deleting a missing property (e.g. an array hole) succeeds, as with plain delete;
                 //returning false would make Array methods throw from DeletePropertyOrThrow
@@ -1034,6 +1035,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
 
                 //a protected path ignores the delete, as the set trap ignores a write
                 if (isProtected(`${basePath}.${propName}`) || isProtected(resolvePath(`${basePath}.${propName}`))) {
+                    refuseProtected(`${basePath}.${propName}`, "delete");
                     return true;
                 }
 
@@ -1049,14 +1051,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @param newState
      */
     const applyIf = <T = any>(path: string, source: any, options?: WriteOptions) => {
-        ///LOGGING
-        report("state-set", "ApplyIf to %s", [path]);
-        report("state-set", "ApplyIf stack %s", [getDebugStack()]);
-        if (source && typeof source === "object") {
-            const keys = Object.keys(source as object).join(",") || "<none>";
-            report("state-set", "ApplyIf keys %s", [keys]);
+        if (isReported("state.set")) {
+            report("state.set", "Applied %s keys to %s where missing", [source && typeof source === "object" ? Object.keys(source as object).length : 0, path]);
         }
-        ///END LOGGING
 
         const { basePath, propName } = getParentAndPropName(normalizePath(path));
         return withOrigin(options, () => setStateByPath(basePath, propName, source, false, false));
@@ -1069,9 +1066,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @param source
      */
     const apply = <T = any>(path: string, source: any, options?: WriteOptions) => {
-        ///LOGGING
-        report("state-set", "Apply to %s", [path]);
-        ///END LOGGING
+        if (isReported("state.set")) {
+            report("state.set", "Applied %s keys to %s", [source && typeof source === "object" ? Object.keys(source as object).length : 0, path]);
+        }
 
         const { basePath, propName } = getParentAndPropName(normalizePath(path));
         return withOrigin(options, () => setStateByPath(basePath, propName, source, true, false));
@@ -1083,6 +1080,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @param source
      */
     const replace = <T = any>(path: string, source: any, options?: WriteOptions) => {
+        if (isReported("state.set")) {
+            report("state.set", "Replaced %s", [path]);
+        }
         return withOrigin(options, () => replaceAt<T>(path, source));
     }
 
@@ -1090,11 +1090,11 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         //listeners are keyed by $.-prefixed paths, so normalize before splitting and emitting
         path = normalizePath(path);
         if (isProtected(path)) {
-            return false;
+            return refuseProtected(path, "replace");
         }
         path = resolvePath(path);
         if (isProtected(path)) {
-            return false;
+            return refuseProtected(path, "replace");
         }
 
         const target = getStateByPath(path);
@@ -1165,13 +1165,13 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         const to = normalizePath(toPath);
 
         if (from === "$" || !validatePath(from) || !validatePath(to)) {
-            return false;
+            return refuseLink(from, to, "invalid path");
         }
 
         //an alias must not hide data in the state
         const repoint = links.has(from);
         if (!repoint && getStateRef(from).found) {
-            return false;
+            return refuseLink(from, to, "the alias holds data");
         }
 
         //an alias whose chain returns to itself, or that holds or is held by its own target, would never settle
@@ -1194,26 +1194,32 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             || resolvedTarget.startsWith(`${from}.`)
             || from.startsWith(`${resolvedTarget}.`)
         ) {
-            return false;
+            return refuseLink(from, to, resolvedTarget === undefined ? "the links loop" : "the target is the alias, inside it or above it");
         }
 
         if (options?.allowMissing) {
             //the parent of a missing target must exist and be able to hold it
             const parentPath = getParentAndPropName(resolvedTarget).basePath;
             if (!isComposite(getStateRef(parentPath).value)) {
-                return false;
+                return refuseLink(from, to, "the target's parent cannot hold it");
             }
         }
         else if (!getStateRef(resolvedTarget).found) {
-            return false;
+            return refuseLink(from, to, "the target is missing");
         }
 
         setLink(from, to);
         if (!repoint) {
+            if (isReported("state.link")) {
+                report("state.link", "Linked %s to %s", [from, to]);
+            }
             return true;
         }
 
         const aliases = repointedPaths(from);
+        if (isReported("state.link")) {
+            report("state.link", "Re-pointed %s to %s: %s aliases notified", [from, to, aliases.length]);
+        }
         //what each alias showed is read with the old target back in the link map
         links.set(from, previous!);
         forgetResolved();
@@ -1248,6 +1254,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             return false;
         }
         protectedPaths.add(protectedPath);
+        if (isReported("state.protect")) {
+            report("state.protect", "Protected %s", [protectedPath]);
+        }
         return true;
     }
 
@@ -1256,7 +1265,11 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @param path
      */
     const unprotect = (path: string): boolean => {
-        return typeof path === "string" && protectedPaths.delete(normalizePath(path));
+        const lifted = typeof path === "string" && protectedPaths.delete(normalizePath(path));
+        if (lifted && isReported("state.protect")) {
+            report("state.protect", "Lifted protection of %s", [normalizePath(path)]);
+        }
+        return lifted;
     }
 
     /**
@@ -1265,7 +1278,11 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @param fromPath
      */
     const unlink = (fromPath: string): boolean => {
-        return typeof fromPath === "string" && removeLink(normalizePath(fromPath));
+        const removed = typeof fromPath === "string" && removeLink(normalizePath(fromPath));
+        if (removed && isReported("state.link")) {
+            report("state.link", "Unlinked %s", [normalizePath(fromPath)]);
+        }
+        return removed;
     }
 
     /**
@@ -1290,9 +1307,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @returns
      */
     const set = <T = any>(path: string, value: T, options?: WriteOptions): boolean => {
-        ///LOGGING
-        report("state-set", "Set explicitly %s", [path]);
-        ///END LOGGING
+        if (isReported("state.set")) {
+            report("state.set", "Set %s", [path]);
+        }
 
         const { basePath, propName } = getParentAndPropName(normalizePath(path));
         return withOrigin(options, () => setStateByPath(basePath, propName, value, true, true, options?.always === true));
@@ -1314,9 +1331,9 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @returns
      */
     const deleteProperty = (path: string, options?: WriteOptions): boolean => {
-        ///LOGGING
-        report("state-set", "Delete explicitly %s", [path]);
-        ///END LOGGING
+        if (isReported("state.set")) {
+            report("state.set", "Deleted %s", [path]);
+        }
 
         const { basePath, propName } = getParentAndPropName(normalizePath(path));
 

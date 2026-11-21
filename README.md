@@ -115,3 +115,21 @@ store.set('$.data.total', 13);                          // the listener hears no
 - A write a listener makes while it is called is its own: it carries no origin unless it passes one.
 - An untagged write calls listeners with four arguments. Assignment through a proxy is untagged.
 
+
+## Reporting
+The store reports through `@punyts/core`'s reporter, every report guarded with `isReported`; turn them on with
+`setCategories` (`state.*` for all). Reports name paths, actions, kinds and counts, never a value.
+
+| Category | Reports |
+|---|---|
+| `state.store` | a store created |
+| `state.set` | each `set`, `delete`, `apply`, `applyIf`, `replace` and proxy write or delete, by path |
+| `state.set.change` | each change that lands, with the kinds of the old and new value |
+| `state.apply` | merges by `applyToState`, `applyToStateIf` and `replaceState` |
+| `state.link` | links made, re-pointed (aliases notified), refused (with the reason) and removed |
+| `state.protect` | paths protected and lifted, and writes or deletes refused as protected |
+| `state.event.create` | an event manager created |
+| `state.event.emit` | each emit and tree emit, with the action and paths |
+| `state.event.wildcard` | a path matched to a wildcard listener path |
+| `state.event.call` | each listener called, with the path and action |
+| `state.listener` | listeners added and removed |

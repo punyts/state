@@ -1,4 +1,4 @@
-import { report } from "@punyts/core";
+import { isReported, report } from "@punyts/core";
 import { createPathIndex } from "./PathIndex.js";
 
 /**
@@ -28,9 +28,9 @@ export interface EventManager {
 }
 
 export const createEventManager = (): EventManager => {
-    ///LOGGING
-    report("event-create", "Creating event manager");
-    ///END LOGGING
+    if (isReported("state.event.create")) {
+        report("state.event.create", "Created event manager");
+    }
 
     const listeners: Map<string, EventListenerFn[]> = new Map();
     const wildcards: Map<string, RegExp> = new Map();
@@ -79,10 +79,9 @@ export const createEventManager = (): EventManager => {
      * @param listener The callback function to invoke when the event is emitted.
      */
     const addListener = (paths: string | string[], listener: EventListenerFn): void => {
-        if (typeof paths !== "string" && !Array.isArray(paths)) debugger;
-        ///LOGGING
-        report("listener-add", "Add listener for %s", [paths]);
-        ///END LOGGING
+        if (isReported("state.listener")) {
+            report("state.listener", "Added listener for %s", [String(paths)]);
+        }
 
         if (!Array.isArray(paths)) {
             paths = [paths];
@@ -115,9 +114,9 @@ export const createEventManager = (): EventManager => {
      * @param listener The callback function to remove.
      */
     const removeListener = (paths: string | string[], listener?: EventListenerFn): void => {
-        ///LOGGING
-        report("listener-remove", "Remove listener for %s", [paths]);
-        ///END LOGGING
+        if (isReported("state.listener")) {
+            report("state.listener", "Removed %s for %s", [listener ? "listener" : "every listener", String(paths)]);
+        }
 
         if (!Array.isArray(paths)) {
             paths = [paths];
@@ -151,9 +150,9 @@ export const createEventManager = (): EventManager => {
      * @param origin The tag of the write, passed to every listener.
      */
     const emit = (paths: string | string[], newState: any, oldState: any, action: string, origin?: string): void => {
-        ///LOGGING
-        report("event-emit", "Emit event for %s to %", [paths, action]);
-        ///END LOGGING
+        if (isReported("state.event.emit")) {
+            report("state.event.emit", "Emitted %s at %s", [action, String(paths)]);
+        }
 
         const calledListeners = new Set<EventListenerFn>(); // Track listeners that have already been called
 
@@ -178,9 +177,9 @@ export const createEventManager = (): EventManager => {
             wildcardsFor(path).forEach((key) => {
                 const regExp = wildcards.get(key)!;
                 if (key !== path && regExp.test(path)) {
-                    ///LOGGING
-                    report("event-emit-wildcard", "Emit event for %s using wildcard %s", [path, regExp.toString()]);
-                    ///END LOGGING
+                    if (isReported("state.event.wildcard")) {
+                        report("state.event.wildcard", "Matched %s to wildcard %s", [path, key]);
+                    }
                     //an earlier callback in this emit may have removed every listener for this wildcard
                     const pathListeners = listeners.get(key);
                     if (!pathListeners) {
@@ -215,9 +214,9 @@ export const createEventManager = (): EventManager => {
      * @param origin The tag of the write, passed to every listener.
      */
     const emitTrees = (targets: EventTreeTarget[], action: string, origin?: string): void => {
-        ///LOGGING
-        report("event-emit", "Emit tree event for %s to %", [targets.map((target) => target.path), action]);
-        ///END LOGGING
+        if (isReported("state.event.emit")) {
+            report("state.event.emit", "Emitted %s at and below %s", [action, targets.map((target) => target.path).join(",")]);
+        }
 
         const calledListeners = new Set<EventListenerFn>();
 
@@ -251,9 +250,9 @@ export const createEventManager = (): EventManager => {
      * @param args
      */
     const callListener = (listener: EventListenerFn, path: string, newState: any, oldState: any, action: string, origin?: string) => {
-        ///LOGGING
-        report("event-call", "Calling event handler for %s to %s", [path, action]);
-        ///END LOGGING
+        if (isReported("state.event.call")) {
+            report("state.event.call", "Called a listener of %s for %s", [path, action]);
+        }
 
         try {
             //an untagged write calls the listener with the four arguments it always had
