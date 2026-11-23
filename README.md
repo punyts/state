@@ -116,6 +116,24 @@ store.set('$.data.total', 13);                          // the listener hears no
 - An untagged write calls listeners with four arguments. Assignment through a proxy is untagged.
 
 
+## Path patterns
+
+One matcher for every table of path patterns: the logic engine's rules, the statenet's grants and an authority's
+handlers and ephemeral paths (docs/design/statenet-permissions.md, "The pattern matcher moves down").
+
+```ts
+const tasks = compilePattern('$.data.tasks.{task}.status');   // undefined when it is not a pattern
+matchPattern(tasks, '$.data.tasks.t1.status');                // [{ path: '$.data.tasks.t1.status', captures: { task: 't1' } }]
+patternCovers(compilePattern('$.apps.*.files'), '$.apps.a1.files.f1');   // true: at or below a match
+patternContains(compilePattern('$.apps.*'), compilePattern('$.apps.a1.files'));   // true: covers all it covers
+```
+
+- A step is a literal key, `*` (any one key) or `{name}` (any one key, captured). A pattern starts with `$.`.
+- `matchPattern` matches a change at, below or above the pattern; above, it expands the pattern's remaining steps in
+  the value the change wrote. `patternCovers` is at or below only; `mayTouch` takes a written path's steps with `null`
+  for a step only known when it runs. `pathSteps`, `isStatePath`, `captureNames`, `stepAdmits` and `fillCaptures`
+  are the helpers they share.
+
 ## Reporting
 The store reports through `@punyts/core`'s reporter, every report guarded with `isReported`; turn them on with
 `setCategories` (`state.*` for all). Reports name paths, actions, kinds and counts, never a value.
