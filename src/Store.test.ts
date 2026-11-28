@@ -88,6 +88,29 @@ describe('Store', () => {
             expect(heard).toEqual(['$.user.age']);
         });
 
+        it('should replace an object with a list and a list with an object, telling the listeners at the path', () => {
+            // Arrange
+            const heard: [string, unknown][] = [];
+            store.set('$.user.press', { command: 'go' });
+            store.on('$.user.press', (path, value) => heard.push([path, JSON.parse(JSON.stringify(value))]));
+
+            // Act
+            const listed = store.set('$.user.press', [{ command: 'go' }, { command: 'undo' }]);
+            const list = JSON.parse(JSON.stringify(store.get('$.user.press')));
+            const objected = store.set('$.user.press', { command: 'redo' });
+
+            // Assert
+            expect(listed).toBe(true);
+            expect(list).toEqual([{ command: 'go' }, { command: 'undo' }]);
+            expect(Array.isArray(store.get('$.user.press'))).toBe(false);
+            expect(objected).toBe(true);
+            expect(JSON.parse(JSON.stringify(store.get('$.user.press')))).toEqual({ command: 'redo' });
+            expect(heard).toEqual([
+                ['$.user.press', [{ command: 'go' }, { command: 'undo' }]],
+                ['$.user.press', { command: 'redo' }]
+            ]);
+        });
+
         it('should replace the contents if a set', () => {
             const user = {
                 name: 'Jim Doe',

@@ -702,9 +702,11 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         //setting an array index replaces the element reference, as on a plain array; merging would overwrite
         //the element in place, which corrupts arrays when Array methods (sort, reverse, shift, unshift) move elements
         const replacesArrayElement = overwrite && remove && isArrayIndex(base, propName);
+        //a set of a list where an object is, or of an object where a list is, replaces it: a merge would keep the old kind
+        const replacesKind = overwrite && remove && rawValueType !== currentValueType;
 
         //when both the current and new values are objects, they need to be merged
-        if (rawValueIsComposite && currentIsComposite && !replacesArrayElement) {
+        if (rawValueIsComposite && currentIsComposite && !replacesArrayElement && !replacesKind) {
             const proxy = createProxy<T>(currentValue, fullPath)
             if (remove) {
                 //using a proxy for the current state will cause change events to be fired for anything that changes downstream
