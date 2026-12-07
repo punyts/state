@@ -38,6 +38,39 @@ describe('Store', () => {
     });
 
     describe('set', () => {
+        it('should tell a listener at an object once when a set replaces it, however many keys it adds or removes', () => {
+            // Arrange
+            store.set('$.lines', { l0: { n: 0 }, gone: { n: -1 } });
+            const atLines = vi.fn();
+            const atKey = vi.fn();
+            store.on('$.lines', atLines);
+            store.on('$.lines.l500', atKey);
+            const lines = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`l${index}`, { n: index }]));
+
+            // Act
+            store.set('$.lines', lines);
+
+            // Assert
+            expect(atLines).toHaveBeenCalledTimes(1);
+            expect(atLines.mock.calls[0]?.[3]).toBe('update');
+            expect(atKey).toHaveBeenCalledTimes(1);
+            expect(atKey.mock.calls[0]?.[3]).toBe('insert');
+            expect(Object.keys(store.get('$.lines'))).toHaveLength(1000);
+        });
+
+        it('should still tell a listener at an object of each key a write adds one at a time', () => {
+            // Arrange
+            const atUser = vi.fn();
+            store.on('$.user', atUser);
+
+            // Act
+            store.set('$.user.email', 'john@example.com');
+            store.delete('$.user.age');
+
+            // Assert
+            expect(atUser.mock.calls.map((call) => call[3])).toEqual(['insert-child', 'delete-child']);
+        });
+
         it('should set a value by path', () => {
             const success = store.set('$.user.name', 'Jane Doe');
             expect(success).toBe(true);
@@ -318,13 +351,12 @@ describe('Store', () => {
             const user = store.get("$.user");
             user.__on(".", listener);
             store.set("$.user", {});
-            expect(listener).toHaveBeenNthCalledWith(1, "$.user", undefined, "John Doe", "delete-child");
-            expect(listener).toHaveBeenNthCalledWith(2, "$.user", undefined, 30, "delete-child");
-            expect(listener).toHaveBeenNthCalledWith(3, "$.user", undefined, { "city": "New York", "zip": "10001" }, "delete-child");
-            expect(listener).toHaveBeenNthCalledWith(4, "$.user", {}, { "address": { "city": "New York", "zip": "10001" }, "age": 30, "name": "John Doe" }, "update");
+            //the replace emits once at the path; the keys it deletes are not told to the path one by one
+            expect(listener).toHaveBeenCalledTimes(1);
+            expect(listener).toHaveBeenNthCalledWith(1, "$.user", {}, { "address": { "city": "New York", "zip": "10001" }, "age": 30, "name": "John Doe" }, "update");
             user.__off(".", listener);
             store.set("$.user", user);
-            expect(listener).toHaveBeenCalledTimes(4);
+            expect(listener).toHaveBeenCalledTimes(1);
         });
 
         it('should remove listeners', () => {

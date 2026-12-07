@@ -459,6 +459,18 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * Every event carries the origin of the write in progress.
      * @param path - the resolved path that changed
      */
+    /**
+     * The paths a replacing set is merging into now, by how many such sets are under way. That set emits one change at
+     * the path when the merge is done, so the child changes of the keys it inserts, updates or deletes are not emitted
+     * to the path one by one: a listener there (a repeat over the object) runs once for the whole set, not once per key
+     */
+    const merging = new Map<string, number>();
+    const emitChildChange = (basePath: string, value: any, oldValue: any, action: string) => {
+        if (!merging.has(basePath)) {
+            emitChange(basePath, value, oldValue, action);
+        }
+    };
+
     const emitChange = (path: string, value: any, oldValue: any, action: string) => {
         emitWithOrigin((origin) => emitChangeTo(path, value, oldValue, action, origin));
     }
@@ -709,11 +721,29 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         if (rawValueIsComposite && currentIsComposite && !replacesArrayElement && !replacesKind) {
             const proxy = createProxy<T>(currentValue, fullPath)
             if (remove) {
-                //using a proxy for the current state will cause change events to be fired for anything that changes downstream
-                replaceState(
-                    proxy,
-                    rawValue
-                );
+                //using a proxy for the current state will cause change events to be fired for anything that changes
+                //downstream; a replace emits at the path itself once it is done, so its child changes wait for that
+                const merged = overwrite;
+                if (merged) {
+                    merging.set(fullPath, (merging.get(fullPath) ?? 0) + 1);
+                }
+                try {
+                    replaceState(
+                        proxy,
+                        rawValue
+                    );
+                }
+                finally {
+                    if (merged) {
+                        const count = (merging.get(fullPath) ?? 1) - 1;
+                        if (count > 0) {
+                            merging.set(fullPath, count);
+                        }
+                        else {
+                            merging.delete(fullPath);
+                        }
+                    }
+                }
             }
             else if (overwrite) {
                 applyToState(
@@ -754,7 +784,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             //if we are adding a new property to the basePath then we need to fire an event for that,
             //primitives included, otherwise a primitive push is invisible to a listener on the array path
             if (!hasProp) {
-                emitChange(
+                emitChildChange(
                     basePath,
                     createProxy<T>(base, basePath),
                     undefined,
@@ -764,7 +794,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             //an array element changed in place (sort, reverse, shift, splice...), so tell the array path too;
             //objects keep the no fan-out rule and only emit on the property path
             else if (isArrayIndex(base, propName)) {
-                emitChange(
+                emitChildChange(
                     basePath,
                     createProxy<T>(base, basePath),
                     undefined,
@@ -834,7 +864,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
 
         //emit an event for the base path since it is changing as well
         if (basePath !== fullPath) {
-            emitChange(
+            emitChildChange(
                 basePath,
                 undefined,
                 oldValue,
