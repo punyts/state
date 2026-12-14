@@ -36,6 +36,9 @@ There is one kind of link, the alias. Every path at or below the alias path is t
 - `unlink` stops both directions. Listeners registered on the alias path stay registered; remove them with `off`.
 - `store.resolve(path)` gives the path with every link followed (`$.view.order.total` → `$.data.orders.k42.total`), and
   the path itself when no alias is in it.
+- `store.aliases(path)` lists the aliases at or below a path, and `store.peek(path)` gives the value at a path as the
+  store holds it, links followed, never a proxy. Together they let a reader walk a large tree without a store lookup per
+  value: it takes values from `peek` and reads only the paths `aliases` lists through `get`.
 
 `link` returns `false` when it does nothing:
 

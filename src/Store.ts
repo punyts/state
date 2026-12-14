@@ -42,6 +42,13 @@ export interface Store<R> {
     unlink: (fromPath: string) => boolean;
     /** The "$."-prefixed path with every link followed; the path itself when no alias is in it */
     resolve: (path: string) => string;
+    /** The aliases at or below the path ("$."-prefixed), in no set order: what a reader of a large tree must read through `get` */
+    aliases: (path: string) => string[];
+    /**
+     * The value at the path, links followed, as the store holds it: never a proxy, so walking a large tree costs no proxy
+     * per object. A link inside it shows in neither form (see `aliases`); writing to it bypasses the store and its events
+     */
+    peek: <T = any>(path: string) => T;
     protect: (path: string) => boolean;
     unprotect: (path: string) => boolean;
     state: R;
@@ -199,6 +206,8 @@ export const createStore = <R>(initialState?: R): Store<R> => {
     }
     //each alias filed under its target as given, so a change finds the aliases at, below or above it without visiting the rest
     const linkTargets = createPathIndex<string>();
+    //each alias filed under its own path, so the aliases at or below a path are found without visiting the rest
+    const linkAliases = createPathIndex<string>();
     //the order aliases were made, which is the order their listeners hear a change in; a re-point keeps the place
     const linkOrder: Map<string, number> = new Map();
     let nextLinkOrder = 0;
@@ -213,6 +222,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         }
         else {
             linkOrder.set(from, nextLinkOrder++);
+            linkAliases.add(from, from);
         }
         links.set(from, to);
         forgetResolved();
@@ -229,6 +239,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         forgetResolved();
         linkOrder.delete(from);
         linkTargets.remove(previous, from);
+        linkAliases.remove(from, from);
         return true;
     }
 
@@ -1384,6 +1395,8 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         link,
         unlink,
         resolve: (path: string) => resolvePath(normalizePath(path)),
+        aliases: (path: string) => linkAliases.atOrBelow(normalizePath(path)),
+        peek: <T = any>(path: string): T => getStateByPath(path),
         protect,
         unprotect,
         on: eventManager.addListener,

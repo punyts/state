@@ -369,6 +369,38 @@ describe('Store links', () => {
         });
     });
 
+    describe('aliases and peek', () => {
+        it('should list the aliases at or below a path, and forget an unlinked one', () => {
+            // Arrange
+            store.link('$.view.field', '$.data.name');
+            store.link('$.view.order.total', '$.data.orders.k42.total');
+            store.link('$.other', '$.data.name');
+            store.unlink('$.other');
+
+            // Act
+            const below = store.aliases('$.view');
+            const at = store.aliases('view.field');
+
+            // Assert
+            expect(below.sort()).toEqual(['$.view.field', '$.view.order.total']);
+            expect(at).toEqual(['$.view.field']);
+            expect(store.aliases('$.data')).toEqual([]);
+        });
+
+        it('should peek the stored value through links, never a proxy', () => {
+            // Arrange
+            store.link('$.view.order', '$.data.orders.k42');
+
+            // Act
+            const order = store.peek('$.view.order');
+
+            // Assert
+            expect(order).toEqual({ total: 10, address: { city: 'Oslo' } });
+            expect(order.__isProxy).toBeUndefined();
+            expect(store.peek('$.view.missing')).toBeUndefined();
+        });
+    });
+
     describe('unlink', () => {
         it('should return true and remove the alias', () => {
             store.link('$.view.field', '$.data.name');

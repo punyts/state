@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **`aliases(path)` and `peek(path)` on the store.** `aliases` lists the aliases at or below a path (an index by alias path, kept with the links); `peek` gives the value at a path as the store holds it, links followed, never a proxy. A reader of a large tree takes its values from `peek` and reads only the aliased paths through `get`. Tests: `src/Links.test.ts`, "should list the aliases at or below a path, and forget an unlinked one", "should peek the stored value through links, never a proxy".
 - **Licensed under Apache-2.0 instead of MIT.** Apache-2.0 is as permissive as MIT and adds a patent grant. Releases
   before this one remain under MIT.
 - **A set that replaces an object tells the listeners at the object once.** While `set` (or `replace`) merges a new object into the one at a path, the `insert-child`, `update-child` and `delete-child` events of each key it adds, changes in a list or removes no longer reach the object path; the one `update` at the path when the merge is done does. Each key still gets its own event at its own path, and a write of one key adds `insert-child` as before. Fix: a set of 1,000 keys called the listeners at the object 1,000 times, and a `repeat` over it re-ran each time. Tests: `Store.test.ts`, "should tell a listener at an object once when a set replaces it, however many keys it adds or removes", "should still tell a listener at an object of each key a write adds one at a time".
