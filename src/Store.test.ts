@@ -590,4 +590,18 @@ describe('Store - Circular References', () => {
         expect(store.get('$.nested.child.name')).toBe('Updated Child Object');
         expect(store.get('$.nested.child.parent.child.name')).toBe('Updated Child Object');
     });
+
+    it('should let a listener below a replaced object see the whole new value, once its merge is done', () => {
+        // Arrange
+        store = createStore<any>({ items: { a: 1 } });
+        const seen: string[] = [];
+        store.on(['$.items.$every'], () => seen.push(Object.keys(store.get('$.items')).join(',')));
+
+        // Act
+        store.set('$.items', { a: 1, b: 2, c: 3, d: 4 });
+
+        // Assert
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.every((keys) => keys === 'a,b,c,d')).toBe(true);
+    });
 });

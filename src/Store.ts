@@ -476,6 +476,13 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * to the path one by one: a listener there (a repeat over the object) runs once for the whole set, not once per key
      */
     const merging = new Map<string, number>();
+    /**
+     * The changes a replacing set's merge emits, held until the merge is done and then emitted in order, before the change
+     * at the path itself: a listener below the path (a key's own path, `$every`, `$all`) runs once the whole value is
+     * written, never on half of it, so one that redraws from the value (a repeat, an inspector) draws it once and finds
+     * nothing new at the rest
+     */
+    let held: (() => void)[] | null = null;
     const emitChildChange = (basePath: string, value: any, oldValue: any, action: string) => {
         if (!merging.has(basePath)) {
             emitChange(basePath, value, oldValue, action);
@@ -483,6 +490,10 @@ export const createStore = <R>(initialState?: R): Store<R> => {
     };
 
     const emitChange = (path: string, value: any, oldValue: any, action: string) => {
+        if (held !== null) {
+            held.push(() => emitChange(path, value, oldValue, action));
+            return;
+        }
         emitWithOrigin((origin) => emitChangeTo(path, value, oldValue, action, origin));
     }
 
@@ -738,6 +749,8 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                 if (merged) {
                     merging.set(fullPath, (merging.get(fullPath) ?? 0) + 1);
                 }
+                const holds = held === null;
+                if (holds) held = [];
                 try {
                     replaceState(
                         proxy,
@@ -753,6 +766,11 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                         else {
                             merging.delete(fullPath);
                         }
+                    }
+                    if (holds) {
+                        const changes = held ?? [];
+                        held = null;
+                        for (const change of changes) change();
                     }
                 }
             }
