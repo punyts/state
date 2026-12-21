@@ -339,6 +339,21 @@ export const createStore = <R>(initialState?: R): Store<R> => {
     }
 
     /**
+     * Where an alias is kept: its parent with every link followed, then its own name. A link is followed at the
+     * shortest alias in a path, so an alias made under an aliased parent (a node inside a slot that is itself an alias)
+     * is kept below that parent's target, where reads through either spelling reach it
+     * @param path - a "$."-prefixed path
+     */
+    const aliasPath = (path: string): string => {
+        const dot = path.lastIndexOf(".");
+        if (dot === -1) {
+            return path;
+        }
+        const parent = resolveLinks(path.slice(0, dot));
+        return parent === undefined ? path : parent + path.slice(dot);
+    }
+
+    /**
      * Follows the links from path until no alias is left in it.
      * Returns undefined when the links loop.
      * @param path - a "$."-prefixed path
@@ -1222,12 +1237,13 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             return false;
         }
 
-        const from = normalizePath(fromPath);
+        const written = normalizePath(fromPath);
         const to = normalizePath(toPath);
 
-        if (from === "$" || !validatePath(from) || !validatePath(to)) {
-            return refuseLink(from, to, "invalid path");
+        if (written === "$" || !validatePath(written) || !validatePath(to)) {
+            return refuseLink(written, to, "invalid path");
         }
+        const from = aliasPath(written);
 
         //an alias must not hide data in the state
         const repoint = links.has(from);
@@ -1339,7 +1355,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
      * @param fromPath
      */
     const unlink = (fromPath: string): boolean => {
-        const removed = typeof fromPath === "string" && removeLink(normalizePath(fromPath));
+        const removed = typeof fromPath === "string" && removeLink(aliasPath(normalizePath(fromPath)));
         if (removed && isReported("state.link")) {
             report("state.link", "Unlinked %s", [normalizePath(fromPath)]);
         }

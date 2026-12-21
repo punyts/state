@@ -49,6 +49,33 @@ describe('Store links', () => {
             expect(store.keys('$.view.order')).toEqual(['total', 'address']);
         });
 
+        it('should keep an alias made under an aliased parent where reads through either spelling reach it', () => {
+            // Arrange
+            store.link('$.view.order', '$.data.orders.k42');
+
+            // Act
+            const result = store.link('$.view.order.who', '$.data.name');
+
+            // Assert
+            expect(result).toBe(true);
+            expect(store.get('$.view.order.who')).toBe('Ada');
+            expect(store.get('$.data.orders.k42.who')).toBe('Ada');
+            expect(store.resolve('$.view.order.who')).toBe('$.data.name');
+        });
+
+        it('should unlink an alias made under an aliased parent by the spelling it was made with', () => {
+            // Arrange
+            store.link('$.view.order', '$.data.orders.k42');
+            store.link('$.view.order.who', '$.data.name');
+
+            // Act
+            const result = store.unlink('$.view.order.who');
+
+            // Assert
+            expect(result).toBe(true);
+            expect(store.get('$.view.order.who')).toBeUndefined();
+        });
+
         it('should return false for a missing target', () => {
             const result = store.link('$.view.field', '$.data.nothing');
 
