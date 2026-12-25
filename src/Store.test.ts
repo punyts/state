@@ -38,6 +38,25 @@ describe('Store', () => {
     });
 
     describe('set', () => {
+        it('should keep the order of the keys a set gives, at the path and deeper, as when a child is moved or inserted before others', () => {
+            // Arrange
+            store.set('$.live', { revision: 3, document: { children: { one: { text: 'One' }, two: { text: 'Two' } } } });
+            store.set('$.list', { a: 1, b: 2 });
+            const atLive = vi.fn();
+            store.on('$.live', atLive);
+
+            // Act
+            store.set('$.live', { revision: 4, document: { children: { two: { text: 'Two' }, one: { text: 'One' } } } });
+            store.set('$.list', { b: 2, a: 1 });
+            store.set('$.list', { x: 0, b: 2, a: 1 });
+
+            // Assert
+            expect(Object.keys(store.get('$.live.document.children'))).toEqual(['two', 'one']);
+            expect(store.get('$.live.revision')).toBe(4);
+            expect(atLive).toHaveBeenCalledTimes(1);
+            expect(Object.keys(store.get('$.list'))).toEqual(['x', 'b', 'a']);
+        });
+
         it('should tell a listener at an object once when a set replaces it, however many keys it adds or removes', () => {
             // Arrange
             store.set('$.lines', { l0: { n: 0 }, gone: { n: -1 } });

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **A set that reorders an object's keys replaces it.** Fix: a set of an object whose keys come in another order (a
+  child moved or inserted before others) merged into the current one and kept the old order; it now replaces it
+  (`keepsOrder` in `ApplyState.ts`). Test: `Store.test.ts` "should keep the order of the keys a set gives…".
 - **An alias made under an aliased parent is kept below the parent's target.** `link` and `unlink` follow the links in the alias's parent first, so an alias made through one spelling (a node inside a slot that is itself an alias) is found through the other too. Fix: the alias was kept at the spelling it was made with, and a read through the target missed it. Test: `src/Links.test.ts`, "should keep an alias made under an aliased parent where reads through either spelling reach it".
 - **A replacing set emits its children's changes once the whole value is written.** The changes a replacing set's merge emits are held until the merge is done, then emitted in order, so a listener below the path (a key's path, `$every`, `$all`) never sees half the value. Test: `src/Store.test.ts`, "should let a listener below a replaced object see the whole new value, once its merge is done".
 - **`aliases(path)` and `peek(path)` on the store.** `aliases` lists the aliases at or below a path (an index by alias path, kept with the links); `peek` gives the value at a path as the store holds it, links followed, never a proxy. A reader of a large tree takes its values from `peek` and reads only the aliased paths through `get`. Tests: `src/Links.test.ts`, "should list the aliases at or below a path, and forget an unlinked one", "should peek the stored value through links, never a proxy".

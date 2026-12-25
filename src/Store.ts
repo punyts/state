@@ -1,5 +1,5 @@
 import { report, isReported, getType } from '@punyts/core';
-import { applyToState, applyToStateIf, replaceState } from './ApplyState.js';
+import { applyToState, applyToStateIf, keepsOrder, replaceState } from './ApplyState.js';
 import { createEventManager, EventManager, EventListenerFn } from './EventManager.js';
 import { createPathIndex } from './PathIndex.js';
 import { ProxyObject as ProxyObjectType, getRawType } from './Types.js';
@@ -753,9 +753,11 @@ export const createStore = <R>(initialState?: R): Store<R> => {
         const replacesArrayElement = overwrite && remove && isArrayIndex(base, propName);
         //a set of a list where an object is, or of an object where a list is, replaces it: a merge would keep the old kind
         const replacesKind = overwrite && remove && rawValueType !== currentValueType;
+        //a set of an object whose keys come in another order (a child moved) replaces it: a merge would keep the old order
+        const reorders = overwrite && remove && !!propName && rawValueIsComposite && currentIsComposite && !keepsOrder(currentValue as object, rawValue as object);
 
         //when both the current and new values are objects, they need to be merged
-        if (rawValueIsComposite && currentIsComposite && !replacesArrayElement && !replacesKind) {
+        if (rawValueIsComposite && currentIsComposite && !replacesArrayElement && !replacesKind && !reorders) {
             const proxy = createProxy<T>(currentValue, fullPath)
             if (remove) {
                 //using a proxy for the current state will cause change events to be fired for anything that changes
