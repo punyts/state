@@ -69,16 +69,17 @@ export const keepsOrder = (target: object, source: object): boolean => {
 /**
  * Puts the keys of each object in target, at every depth, in the order source gives them, without changing a value:
  * a merge that replaced target's values keeps their old order. Target is the raw state, so no change is emitted; arrays
- * keep their order by index
+ * keep their order by index. A proxy is unwrapped first (`raw`): its delete trap would emit a change and could refuse
  * @param target
  * @param source
+ * @param raw
  */
-export const orderLike = (target: object, source: object): void => {
-    if (Array.isArray(target) !== Array.isArray(source)) {
+export const orderLike = (target: object, source: object, raw: (value: object) => object = (value) => value): void => {
+    const record = raw(target) as Record<string, unknown>;
+    if (Array.isArray(record) !== Array.isArray(source)) {
         return;
     }
-    const record = target as Record<string, unknown>;
-    if (!Array.isArray(target) && !keepsOrder(target, source)) {
+    if (!Array.isArray(record) && !keepsOrder(record, source)) {
         for (const key of Object.keys(source)) {
             if (Object.prototype.hasOwnProperty.call(record, key)) {
                 const value = record[key];
@@ -90,7 +91,7 @@ export const orderLike = (target: object, source: object): void => {
     for (const [key, inner] of Object.entries(source)) {
         const held = record[key];
         if (held !== inner && typeof held === "object" && held !== null && typeof inner === "object" && inner !== null) {
-            orderLike(held, inner);
+            orderLike(held, inner, raw);
         }
     }
 };

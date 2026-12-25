@@ -772,7 +772,7 @@ export const createStore = <R>(initialState?: R): Store<R> => {
                         rawValue
                     );
                     //the merge keeps the keys' old order, and a set that moves a child gives another: the raw state takes it
-                    orderLike(currentValue as object, rawValue as object);
+                    orderLike(currentValue as object, rawValue as object, getRawValue);
                 }
                 finally {
                     if (merged) {

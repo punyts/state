@@ -57,6 +57,19 @@ describe('Store', () => {
             expect(Object.keys(store.get('$.list'))).toEqual(['x', 'b', 'a']);
         });
 
+        it('should reorder the keys of an object a set holds through a value read from the store, dotted keys included', () => {
+            // Arrange
+            store.set('$.source', { values: { 'a.b': 1, 'c.d': 2 } });
+            store.set('$.read', { status: 'ready', value: { values: store.get('$.source.values') } });
+
+            // Act
+            store.set('$.read.value', { values: { 'c.d': 3, 'a.b': 1, 'e.f': 4 } });
+
+            // Assert
+            expect(Object.keys(store.get('$.read.value.values'))).toEqual(['c.d', 'a.b', 'e.f']);
+            expect(store.get('$.read.value.values')['c.d']).toBe(3);
+        });
+
         it('should tell a listener below an object of a value changed by a set that also reorders its keys', () => {
             // Arrange
             store.set('$.node', { columns: { status: { title: 'Status' } }, component: 'table' });

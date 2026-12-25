@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Reordering keys unwraps a stored proxy first.** Fix: `orderLike` deleted and added keys through a proxy the state
+  held (a value read from the store and written into another), whose delete trap refused: an effect's answer with
+  dotted keys in another order failed to write. Test: `Store.test.ts` "should reorder the keys of an object a set holds
+  through a value read from the store, dotted keys included".
 - **A set keeps the order of an object's keys it gives.** Fix: a set of an object whose keys come in another order (a
   child moved or inserted before others) merged into the current one and kept the old order; the merge now runs as
   before, then puts the raw keys in the set's order (`orderLike` in `ApplyState.ts`), so listeners below still hear
