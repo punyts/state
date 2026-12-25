@@ -57,6 +57,21 @@ describe('Store', () => {
             expect(Object.keys(store.get('$.list'))).toEqual(['x', 'b', 'a']);
         });
 
+        it('should tell a listener below an object of a value changed by a set that also reorders its keys', () => {
+            // Arrange
+            store.set('$.node', { columns: { status: { title: 'Status' } }, component: 'table' });
+            const atTitle = vi.fn();
+            store.on('$.node.columns.status.title', atTitle);
+
+            // Act
+            store.set('$.node', { component: 'table', columns: { status: { title: 'State' } } });
+
+            // Assert
+            expect(atTitle).toHaveBeenCalledTimes(1);
+            expect(store.get('$.node.columns.status.title')).toBe('State');
+            expect(Object.keys(store.get('$.node'))).toEqual(['component', 'columns']);
+        });
+
         it('should tell a listener at an object once when a set replaces it, however many keys it adds or removes', () => {
             // Arrange
             store.set('$.lines', { l0: { n: 0 }, gone: { n: -1 } });

@@ -52,7 +52,7 @@ export const replaceState = <T extends object>(
 /**
  * Whether replacing target's keys with source's leaves them in source's order: the keys target keeps stay where they
  * are and the ones it lacks are added at the end, so a source that orders them otherwise (a child moved, a key
- * inserted before others) has to replace target whole. Arrays keep their order by index
+ * inserted before others) has its keys ordered again (`orderLike`). Arrays keep their order by index
  * @param target
  * @param source
  */
@@ -64,6 +64,35 @@ export const keepsOrder = (target: object, source: object): boolean => {
     const kept = Object.keys(target).filter((key) => Object.prototype.hasOwnProperty.call(source, key));
     const added = wanted.filter((key) => !Object.prototype.hasOwnProperty.call(target, key));
     return kept.concat(added).every((key, index) => key === wanted[index]);
+};
+
+/**
+ * Puts the keys of each object in target, at every depth, in the order source gives them, without changing a value:
+ * a merge that replaced target's values keeps their old order. Target is the raw state, so no change is emitted; arrays
+ * keep their order by index
+ * @param target
+ * @param source
+ */
+export const orderLike = (target: object, source: object): void => {
+    if (Array.isArray(target) !== Array.isArray(source)) {
+        return;
+    }
+    const record = target as Record<string, unknown>;
+    if (!Array.isArray(target) && !keepsOrder(target, source)) {
+        for (const key of Object.keys(source)) {
+            if (Object.prototype.hasOwnProperty.call(record, key)) {
+                const value = record[key];
+                delete record[key];
+                record[key] = value;
+            }
+        }
+    }
+    for (const [key, inner] of Object.entries(source)) {
+        const held = record[key];
+        if (held !== inner && typeof held === "object" && held !== null && typeof inner === "object" && inner !== null) {
+            orderLike(held, inner);
+        }
+    }
 };
 
 /**
@@ -130,12 +159,6 @@ const apply = <T extends object>(
             if (overwrite) {
                 target[key as keyof T] = sourceValue;
             }
-            return;
-        }
-
-        //a replace whose source orders the keys otherwise replaces the object whole: a merge would keep the old order
-        if (remove && overwrite && targetType === "object" && !keepsOrder(targetValue as object, sourceValue as object)) {
-            target[key as keyof T] = sourceValue;
             return;
         }
 
