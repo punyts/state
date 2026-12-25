@@ -57,6 +57,17 @@ describe('Store', () => {
             expect(Object.keys(store.get('$.list'))).toEqual(['x', 'b', 'a']);
         });
 
+        it('should remove a key holding a dot when a set replaces the object without it', () => {
+            // Arrange
+            store.set('$.read', { value: { values: { 'a.b': 1, 'c.d': 2 } } });
+
+            // Act
+            store.set('$.read', { value: { values: { 'a.b': 1 } } });
+
+            // Assert
+            expect(Object.keys(store.get('$.read.value.values'))).toEqual(['a.b']);
+        });
+
         it('should reorder the keys of an object a set holds through a value read from the store, dotted keys included', () => {
             // Arrange
             store.set('$.source', { values: { 'a.b': 1, 'c.d': 2 } });

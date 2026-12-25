@@ -886,7 +886,11 @@ export const createStore = <R>(initialState?: R): Store<R> => {
             }
         }
 
-        const stateRef = getStateRef(fullPath);
+        //the key is found under its parent's value, not by splitting the full path: a key may hold a dot ('a.b')
+        const holder = propName ? getStateRef(basePath) : undefined;
+        const stateRef = holder !== undefined && holder.found && holder.value !== null && typeof holder.value === "object" && Object.prototype.hasOwnProperty.call(holder.value, propName)
+            ? { parent: holder.value as any, index: propName, found: true }
+            : getStateRef(fullPath);
         if (!stateRef.found)
             return false;
 

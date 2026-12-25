@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **A key holding a dot is removed.** Fix: a delete found the key by splitting its full path, so a key such as
+  `presentation.shared.corners` was not found and the proxy's delete trap refused; a set that replaced an object
+  without it threw. It is now found under its parent's value. Test: `Store.test.ts` "should remove a key holding a dot
+  when a set replaces the object without it".
 - **Reordering keys unwraps a stored proxy first.** Fix: `orderLike` deleted and added keys through a proxy the state
   held (a value read from the store and written into another), whose delete trap refused: an effect's answer with
   dotted keys in another order failed to write. Test: `Store.test.ts` "should reorder the keys of an object a set holds
